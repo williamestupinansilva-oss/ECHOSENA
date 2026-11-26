@@ -1,0 +1,57 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: echosena-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: echosena_db
+      MYSQL_USER: echosena_app
+      MYSQL_PASSWORD: echosena_app_demo_2026
+      MYSQL_ROOT_PASSWORD: root_demo_2026
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - echosena_mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -proot_demo_2026 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+    container_name: echosena-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://echosena_app:echosena_app_demo_2026@db:3306/echosena_db
+      JWT_SECRET: local-docker-secret-change-this-before-sharing-2026
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_MINUTES: 30
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      ECHOSENA_MEDIA_DIR: /app/media/noticias
+    volumes:
+      - echosena_media:/app/media/noticias
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: echosena-frontend
+    restart: unless-stopped
+    environment:
+      VITE_PROXY_TARGET: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+
+volumes:
+  echosena_mysql_data:
+  echosena_media:

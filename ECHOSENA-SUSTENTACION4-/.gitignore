@@ -1,0 +1,19 @@
+# Python environments, caches and test output
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+
+# Local secrets and logs
+.env
+*.log
+
+# User-uploaded media is runtime data; keep it outside source archives
+backend/media/
