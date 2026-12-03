@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_
@@ -7,10 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.models.categoria import Categoria
 from app.models.noticia import Noticia
+from app.models.usuario import Usuario
 from app.schemas.noticia import NoticiaCreate, NoticiaEstadoUpdate, NoticiaUpdate
 
 
+logger = logging.getLogger(__name__)
 ESTADOS_PUBLICOS = {"PUBLICADO"}
+
+
+def _ahora_utc_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def obtener_noticias(db: Session, usuario_actual=None):
@@ -40,8 +47,17 @@ def obtener_noticia(db: Session, noticia_id: int, usuario_actual=None):
 
 
 def crear_noticia(db: Session, datos: NoticiaCreate, usuario_id: int):
+    if db.query(Usuario.id).filter(Usuario.id == usuario_id).first() is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Usuario no válido. Cierra sesión e inicia sesión nuevamente.",
+        )
+
     if db.query(Categoria.id).filter(Categoria.id == datos.categoria_id).first() is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Categoría no encontrada")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Categoría no encontrada",
+        )
 
     registro = Noticia(
         usuario_id=usuario_id,
@@ -49,13 +65,18 @@ def crear_noticia(db: Session, datos: NoticiaCreate, usuario_id: int):
         titulo=datos.titulo,
         contenido=datos.contenido,
         estado="PENDIENTE",
+        fecha_creacion=_ahora_utc_naive(),
     )
     db.add(registro)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No se pudo crear la noticia por conflicto de datos.") from None
+        logger.exception("IntegrityError al crear noticia: %s", getattr(exc, "orig", exc))
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se pudo crear la noticia por conflicto de datos.",
+        ) from None
     db.refresh(registro)
     return registro
 
@@ -66,16 +87,26 @@ def actualizar_noticia(db: Session, noticia_id: int, datos: NoticiaUpdate):
         return None
 
     valores = datos.model_dump(exclude_unset=True)
-    if "categoria_id" in valores and db.query(Categoria.id).filter(Categoria.id == valores["categoria_id"]).first() is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Categoría no encontrada")
+    if (
+        "categoria_id" in valores
+        and db.query(Categoria.id).filter(Categoria.id == valores["categoria_id"]).first() is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Categoría no encontrada",
+        )
     for campo, valor in valores.items():
         setattr(registro, campo, valor)
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No se pudo actualizar la noticia por conflicto de datos.") from None
+        logger.exception("IntegrityError al actualizar noticia: %s", getattr(exc, "orig", exc))
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se pudo actualizar la noticia por conflicto de datos.",
+        ) from None
     db.refresh(registro)
     return registro
 
@@ -92,7 +123,7 @@ def actualizar_estado_noticia(db: Session, noticia_id: int, datos: NoticiaEstado
     else:
         registro.motivo_rechazo = None
         if registro.fecha_publicacion is None:
-            registro.fecha_publicacion = datetime.now(timezone.utc).replace(tzinfo=None)
+            registro.fecha_publicacion = _ahora_utc_naive()
 
     db.commit()
     db.refresh(registro)

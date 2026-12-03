@@ -1,5 +1,6 @@
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 
 from app.config.database import Base
 
@@ -14,7 +15,7 @@ class Noticia(Base):
     contenido = Column(Text, nullable=False)
     estado = Column(String(20), nullable=False, default="PENDIENTE")
     motivo_rechazo = Column(Text, nullable=True)
-    fecha_creacion = Column(DateTime, nullable=True)
+    fecha_creacion = Column(DateTime, nullable=False, server_default=func.now())
     fecha_publicacion = Column(DateTime, nullable=True)
 
     usuario = relationship("Usuario", back_populates="noticias")
