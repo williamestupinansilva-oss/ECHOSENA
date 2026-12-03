@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, DateTime, Integer, String, func
 from sqlalchemy.orm import relationship
 
 from app.config.database import Base
@@ -38,7 +38,8 @@ class Usuario(Base):
 
     fecha_creacion = Column(
         DateTime,
-        nullable=True
+        nullable=False,
+        server_default=func.now()
     )
 
     noticias = relationship(
